@@ -1,0 +1,21 @@
+name: MONARCH central auth failure contracts
+on:
+  push:
+    branches:
+      - feature/monarch-central-desktop-slice-2026-11-28
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auth-failure-contracts:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Run authentication and authorization failure contracts
+        working-directory: postgresql-overlay/monarch_erp_mvp
+        run: dotnet run --project tests/Monarch.CentralAuthFailure.Tests/Monarch.CentralAuthFailure.Tests.csproj --configuration Release
