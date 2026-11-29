@@ -118,3 +118,9 @@ def test_central_desktop_guide_matches_delivered_read_only_gl_views():
     assert "No account creation, journal creation, journal posting" in guide
     assert "Keep the delivered account, journal list/detail, and trial-balance UI read-only" in guide
     assert "fixed, generic client messages" in guide
+
+def test_tenant_discovery_database_failures_return_generic_service_unavailable():
+    assert "catch (Npgsql.NpgsqlException)" in TENANT_DISCOVERY_ENDPOINTS
+    assert "StatusCodes.Status503ServiceUnavailable" in TENANT_DISCOVERY_ENDPOINTS
+    assert "Tenant discovery is temporarily unavailable. Retry later." in TENANT_DISCOVERY_ENDPOINTS
+    assert "exception.Message" not in TENANT_DISCOVERY_ENDPOINTS
