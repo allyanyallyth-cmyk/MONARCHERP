@@ -140,3 +140,10 @@ def test_general_ledger_database_failure_documentation_matches_api_boundary():
     guide = (ROOT / "docs/central-desktop-first-slice.md").read_text(encoding="utf-8")
     assert "The General Ledger API applies the same database error boundary" in guide
     assert "Provider exception text, SQL details, and connection information are not returned" in guide
+
+
+def test_identity_enrollment_database_failures_are_generic_service_unavailable():
+    assert ENROLLMENT.count('catch (Npgsql.NpgsqlException)') == 4
+    assert ENROLLMENT.count('StatusCodes.Status503ServiceUnavailable') == 4
+    assert ENROLLMENT.count('Identity enrollment is temporarily unavailable. Retry after service recovery.') == 4
+    assert 'exception.Message' not in ENROLLMENT
