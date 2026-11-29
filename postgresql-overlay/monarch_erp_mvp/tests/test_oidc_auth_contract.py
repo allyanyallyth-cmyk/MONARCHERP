@@ -38,3 +38,39 @@ def test_deployment_guide_marks_oidc_as_preferred_and_documents_token_boundaries
     assert "automated user provisioning" in DOCS
     assert "X-Monarch-Company-Id" in DOCS
     assert "X-Monarch-Branch-Id" in DOCS
+
+
+ENROLLMENT = (ROOT / "src/Monarch.Api/Endpoints/IdentityEnrollmentEndpoints.cs").read_text(encoding="utf-8")
+
+
+def test_identity_enrollment_routes_enforce_authorization_and_rate_limits():
+    assert 'group.MapPost("/invitations"' in ENROLLMENT
+    assert 'group.MapGet("/pending"' in ENROLLMENT
+    assert 'group.MapPost("/{enrollmentId:guid}/approve"' in ENROLLMENT
+    assert '}).RequireAuthorization().RequireRateLimiting("identity-enrollment");' in ENROLLMENT
+    assert 'group.MapPost("/redeem"' in ENROLLMENT
+    assert '}).AllowAnonymous().RequireRateLimiting("identity-enrollment");' in ENROLLMENT
+
+
+def test_identity_enrollment_requires_https_and_exact_tenant_header_values():
+    assert "if (!RequireHttps(http))" in ENROLLMENT
+    assert "http.Request.IsHttps || http.RequestServices.GetRequiredService<IWebHostEnvironment>().IsDevelopment()" in ENROLLMENT
+    assert "companies.Count == 1 && branches.Count == 1" in ENROLLMENT
+    assert 'Guid.TryParseExact(companies[0], "D", out company)' in ENROLLMENT
+    assert 'Guid.TryParseExact(branches[0], "D", out branch)' in ENROLLMENT
+    assert "company != Guid.Empty" in ENROLLMENT
+    assert "branch != Guid.Empty" in ENROLLMENT
+
+
+def test_identity_enrollment_never_returns_internal_argument_exception_messages():
+    assert "catch (ArgumentException exception)" not in ENROLLMENT
+    assert "exception.Message" not in ENROLLMENT
+    assert "The identity enrollment request contains invalid values." in ENROLLMENT
+    assert "The identity enrollment approval request contains invalid values." in ENROLLMENT
+
+
+def test_identity_enrollment_redemption_validates_oidc_proof_before_redeeming_secret():
+    proof_validation = ENROLLMENT.index("validator.ValidateAsync(request.IdToken, cancellationToken)")
+    secret_redemption = ENROLLMENT.index("service.RedeemInvitationAsync(request.InvitationSecret, proof, cancellationToken)")
+    assert proof_validation < secret_redemption
+    assert "catch (Microsoft.IdentityModel.Tokens.SecurityTokenException) { return Results.Unauthorized(); }" in ENROLLMENT
