@@ -124,3 +124,8 @@ def test_tenant_discovery_database_failures_return_generic_service_unavailable()
     assert "StatusCodes.Status503ServiceUnavailable" in TENANT_DISCOVERY_ENDPOINTS
     assert "Tenant discovery is temporarily unavailable. Retry later." in TENANT_DISCOVERY_ENDPOINTS
     assert "exception.Message" not in TENANT_DISCOVERY_ENDPOINTS
+
+def test_tenant_discovery_documentation_covers_generic_database_failure_response():
+    guide = (ROOT / "docs/central-desktop-first-slice.md").read_text(encoding="utf-8")
+    assert "maps PostgreSQL provider failures to a fixed HTTP 503 response" in guide
+    assert "Database exception text and connection details are not returned" in guide
