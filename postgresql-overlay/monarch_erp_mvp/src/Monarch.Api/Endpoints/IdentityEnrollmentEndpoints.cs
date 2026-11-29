@@ -74,7 +74,7 @@ public static class IdentityEnrollmentEndpoints
                 return Results.NoContent();
             }
             catch (UnauthorizedAccessException) { return Results.Forbid(); }
-            catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+            catch (ArgumentException) { return Results.BadRequest(new { error = "The identity enrollment approval request contains invalid values." }); }
             catch (Npgsql.PostgresException exception) when (exception.SqlState == "28000")
             { return Results.Forbid(); }
             catch (Npgsql.PostgresException exception) when (exception.SqlState is "P0002" or "23505" or "40001")
