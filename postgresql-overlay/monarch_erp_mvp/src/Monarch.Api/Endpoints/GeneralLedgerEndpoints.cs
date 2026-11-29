@@ -132,15 +132,17 @@ public static class GeneralLedgerEndpoints
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden",
                 detail: "The authenticated OIDC identity is not authorized for the selected company, branch or operation.");
         }
-        catch (ArgumentException exception)
+        catch (ArgumentException)
         {
+            // Do not expose exception text: validation failures can contain internal values.
             return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid request",
-                detail: exception.Message);
+                detail: "The central API rejected the request. Review the submitted values.");
         }
-        catch (InvalidOperationException exception)
+        catch (InvalidOperationException)
         {
+            // Keep storage and workflow details out of the public HTTP response.
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Operation conflict",
-                detail: exception.Message);
+                detail: "The central API reported an operation conflict. Refresh the record and verify its current state.");
         }
     }
 
