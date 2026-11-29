@@ -213,24 +213,15 @@ public sealed class HttpGeneralLedgerStore : IGeneralLedgerStore
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         if (response.IsSuccessStatusCode) return;
-        var body = response.Content == null ? string.Empty : await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-        var safeDetail = ExtractProblemTitle(body);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new LedgerAuthenticationException("The central API rejected the access token. Re-authentication is required.");
         if (response.StatusCode == HttpStatusCode.Forbidden)
             throw new UnauthorizedAccessException("The server denied the selected tenant or operation.");
         if (response.StatusCode == HttpStatusCode.BadRequest)
-            throw new ArgumentException(safeDetail ?? "The central API rejected the request.");
+            throw new ArgumentException("The central API rejected the request. Review the submitted values.");
         if (response.StatusCode == HttpStatusCode.Conflict)
-            throw new InvalidOperationException(safeDetail ?? "The central API reported an operation conflict.");
+            throw new InvalidOperationException("The central API reported an operation conflict. Refresh the record and retry only after checking its current state.");
         throw new HttpRequestException("The central API request failed with HTTP " + (int)response.StatusCode + ".");
-    }
-
-    private static string ExtractProblemTitle(string body)
-    {
-        if (string.IsNullOrWhiteSpace(body)) return null;
-        try { return (string)JObject.Parse(body)["title"]; }
-        catch (JsonException) { return null; }
     }
 
     private static JObject ParseObject(string json)

@@ -1,0 +1,21 @@
+name: MONARCH API authentication security contracts
+on:
+  push:
+    branches:
+      - feature/monarch-central-desktop-slice-2026-11-28
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api-security-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Run API authentication registration security checks
+        working-directory: postgresql-overlay/monarch_erp_mvp
+        run: dotnet run --project tests/Monarch.Api.Security.Tests/Monarch.Api.Security.Tests.csproj --configuration Release

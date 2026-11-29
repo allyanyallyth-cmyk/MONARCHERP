@@ -38,10 +38,15 @@ public static class TenantDiscoveryEndpoints
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden",
                 detail: "The authenticated OIDC identity has no active access to the requested tenant context.");
         }
-        catch (ArgumentException exception)
+        catch (ArgumentException)
         {
             return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid request",
-                detail: exception.Message);
+                detail: "The tenant discovery request contains invalid values.");
+        }
+        catch (Npgsql.NpgsqlException)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Tenant discovery unavailable",
+                detail: "Tenant discovery is temporarily unavailable. Retry later.");
         }
     }
 }
