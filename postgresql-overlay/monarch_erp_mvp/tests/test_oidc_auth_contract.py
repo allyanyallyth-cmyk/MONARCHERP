@@ -135,3 +135,8 @@ def test_general_ledger_database_failures_return_generic_service_unavailable():
     assert "StatusCodes.Status503ServiceUnavailable" in GENERAL_LEDGER_ENDPOINTS
     assert "The central service is temporarily unavailable. Retry after service recovery." in GENERAL_LEDGER_ENDPOINTS
     assert "exception.Message" not in GENERAL_LEDGER_ENDPOINTS
+
+def test_general_ledger_database_failure_documentation_matches_api_boundary():
+    guide = (ROOT / "docs/central-desktop-first-slice.md").read_text(encoding="utf-8")
+    assert "The General Ledger API applies the same database error boundary" in guide
+    assert "Provider exception text, SQL details, and connection information are not returned" in guide
