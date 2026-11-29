@@ -90,3 +90,8 @@ The General Ledger and tenant-discovery HTTP boundaries return fixed, generic cl
 Tenant discovery also maps PostgreSQL provider failures to a fixed HTTP 503 response. Database exception text and connection details are not returned to desktop clients; transient failures can be retried after service recovery.
 
 The General Ledger API applies the same database error boundary: PostgreSQL provider failures return a fixed HTTP 503 response. Provider exception text, SQL details, and connection information are not returned to desktop clients.
+
+
+### Identity-enrollment database failure boundary
+
+All four identity-enrollment operations (invitation creation, invitation redemption, pending-list retrieval, and approval) map PostgreSQL provider failures to a fixed HTTP 503 response. Provider exception text, SQL details, and connection information are not returned to callers; clients may retry after service recovery.
