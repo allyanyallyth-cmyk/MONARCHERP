@@ -74,3 +74,9 @@ def test_identity_enrollment_redemption_validates_oidc_proof_before_redeeming_se
     secret_redemption = ENROLLMENT.index("service.RedeemInvitationAsync(request.InvitationSecret, proof, cancellationToken)")
     assert proof_validation < secret_redemption
     assert "catch (Microsoft.IdentityModel.Tokens.SecurityTokenException) { return Results.Unauthorized(); }" in ENROLLMENT
+
+
+def test_identity_invitation_secret_response_is_never_cached():
+    invitation_route = ENROLLMENT.split('group.MapPost("/invitations"', 1)[1].split('group.MapPost("/redeem"', 1)[0]
+    assert 'http.Response.Headers["Cache-Control"] = "no-store"' in invitation_route
+    assert 'http.Response.Headers["Pragma"] = "no-cache"' in invitation_route
