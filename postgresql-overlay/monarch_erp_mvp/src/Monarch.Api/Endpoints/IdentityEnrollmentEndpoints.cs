@@ -37,6 +37,12 @@ public static class IdentityEnrollmentEndpoints
             { return Results.Conflict(new { error = "An active invitation already exists for this target user." }); }
             catch (Npgsql.PostgresException exception) when (exception.SqlState == "28000")
             { return Results.Forbid(); }
+            catch (Npgsql.NpgsqlException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "Identity enrollment unavailable",
+                    detail: "Identity enrollment is temporarily unavailable. Retry after service recovery.");
+            }
         }).RequireAuthorization().RequireRateLimiting("identity-enrollment");
 
         group.MapPost("/redeem", async (
@@ -55,6 +61,12 @@ public static class IdentityEnrollmentEndpoints
             }
             catch (Microsoft.IdentityModel.Tokens.SecurityTokenException) { return Results.Unauthorized(); }
             catch (UnauthorizedAccessException) { return Results.Unauthorized(); }
+            catch (Npgsql.NpgsqlException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "Identity enrollment unavailable",
+                    detail: "Identity enrollment is temporarily unavailable. Retry after service recovery.");
+            }
         }).AllowAnonymous().RequireRateLimiting("identity-enrollment");
 
         group.MapGet("/pending", async (
@@ -63,6 +75,12 @@ public static class IdentityEnrollmentEndpoints
             if (!TryTenant(http, out var company, out var branch)) return Results.BadRequest();
             try { return Results.Ok(await service.ListPendingAsync(http.User, company, branch, cancellationToken)); }
             catch (UnauthorizedAccessException) { return Results.Forbid(); }
+            catch (Npgsql.NpgsqlException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "Identity enrollment unavailable",
+                    detail: "Identity enrollment is temporarily unavailable. Retry after service recovery.");
+            }
         }).RequireAuthorization().RequireRateLimiting("identity-enrollment");
 
         group.MapPost("/{enrollmentId:guid}/approve", async (
@@ -81,6 +99,12 @@ public static class IdentityEnrollmentEndpoints
             { return Results.Forbid(); }
             catch (Npgsql.PostgresException exception) when (exception.SqlState is "P0002" or "23505" or "40001")
             { return Results.Conflict(new { error = "Enrollment is no longer approvable or conflicts with an existing identity." }); }
+            catch (Npgsql.NpgsqlException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "Identity enrollment unavailable",
+                    detail: "Identity enrollment is temporarily unavailable. Retry after service recovery.");
+            }
         }).RequireAuthorization().RequireRateLimiting("identity-enrollment");
     }
 
