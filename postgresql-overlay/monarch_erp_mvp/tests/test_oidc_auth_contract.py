@@ -80,3 +80,12 @@ def test_identity_invitation_secret_response_is_never_cached():
     invitation_route = ENROLLMENT.split('group.MapPost("/invitations"', 1)[1].split('group.MapPost("/redeem"', 1)[0]
     assert 'http.Response.Headers["Cache-Control"] = "no-store"' in invitation_route
     assert 'http.Response.Headers["Pragma"] = "no-cache"' in invitation_route
+
+
+def test_identity_enrollment_documentation_preserves_one_time_secret_boundaries():
+    guide = (ROOT / "docs/central-desktop-first-slice.md").read_text(encoding="utf-8")
+    assert "Cache-Control: no-store" in guide
+    assert "Pragma: no-cache" in guide
+    assert "represented in PostgreSQL by hashes" in guide
+    assert "does not immediately grant access" in guide
+    assert "still require environment-specific integration testing" in guide
