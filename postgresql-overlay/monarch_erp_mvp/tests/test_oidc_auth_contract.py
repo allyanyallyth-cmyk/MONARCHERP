@@ -129,3 +129,9 @@ def test_tenant_discovery_documentation_covers_generic_database_failure_response
     guide = (ROOT / "docs/central-desktop-first-slice.md").read_text(encoding="utf-8")
     assert "maps PostgreSQL provider failures to a fixed HTTP 503 response" in guide
     assert "Database exception text and connection details are not returned" in guide
+
+def test_general_ledger_database_failures_return_generic_service_unavailable():
+    assert "catch (Npgsql.NpgsqlException)" in GENERAL_LEDGER_ENDPOINTS
+    assert "StatusCodes.Status503ServiceUnavailable" in GENERAL_LEDGER_ENDPOINTS
+    assert "The central service is temporarily unavailable. Retry after service recovery." in GENERAL_LEDGER_ENDPOINTS
+    assert "exception.Message" not in GENERAL_LEDGER_ENDPOINTS
