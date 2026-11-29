@@ -30,7 +30,7 @@ public static class IdentityEnrollmentEndpoints
                 return Results.Ok(invitation);
             }
             catch (UnauthorizedAccessException) { return Results.Forbid(); }
-            catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+            catch (ArgumentException) { return Results.BadRequest(new { error = "The identity enrollment request contains invalid values." }); }
             catch (Npgsql.PostgresException exception) when (exception.SqlState == "23505")
             { return Results.Conflict(new { error = "An active invitation already exists for this target user." }); }
             catch (Npgsql.PostgresException exception) when (exception.SqlState == "28000")
