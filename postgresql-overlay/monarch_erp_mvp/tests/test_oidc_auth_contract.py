@@ -110,3 +110,11 @@ def test_tenant_discovery_api_never_returns_internal_exception_messages():
     assert "catch (ArgumentException exception)" not in TENANT_DISCOVERY_ENDPOINTS
     assert "exception.Message" not in TENANT_DISCOVERY_ENDPOINTS
     assert "The tenant discovery request contains invalid values." in TENANT_DISCOVERY_ENDPOINTS
+
+
+def test_central_desktop_guide_matches_delivered_read_only_gl_views():
+    guide = (ROOT / "docs/central-desktop-first-slice.md").read_text(encoding="utf-8")
+    assert "journal list/detail, and trial-balance report" in guide
+    assert "No account creation, journal creation, journal posting" in guide
+    assert "Keep the delivered account, journal list/detail, and trial-balance UI read-only" in guide
+    assert "fixed, generic client messages" in guide
