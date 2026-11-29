@@ -144,6 +144,12 @@ public static class GeneralLedgerEndpoints
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Operation conflict",
                 detail: "The central API reported an operation conflict. Refresh the record and verify its current state.");
         }
+        catch (Npgsql.NpgsqlException)
+        {
+            // Keep provider, schema and connection details out of the public HTTP response.
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Central service unavailable",
+                detail: "The central service is temporarily unavailable. Retry after service recovery.");
+        }
     }
 
     public sealed record CreateAccountRequest(
