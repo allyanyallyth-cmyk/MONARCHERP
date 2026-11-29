@@ -11,6 +11,7 @@ var oidc = new Dictionary<string, string?>
     [JwtAuthenticationRegistration.OidcAudienceEnvironmentVariable] = "api://monarch-erp"
 };
 var services = new ServiceCollection();
+services.AddLogging();
 var configured = JwtAuthenticationRegistration.AddFromConfiguration(services, Configuration(oidc));
 Assert(configured, "complete OIDC configuration enables authentication");
 using (var provider = services.BuildServiceProvider())
@@ -67,6 +68,7 @@ var legacy = new Dictionary<string, string?>
     [JwtAuthenticationRegistration.SigningKeyEnvironmentVariable] = Convert.ToBase64String(Enumerable.Range(1, 32).Select(x => (byte)x).ToArray())
 };
 var legacyServices = new ServiceCollection();
+legacyServices.AddLogging();
 Assert(JwtAuthenticationRegistration.AddFromConfiguration(legacyServices, Configuration(legacy)), "complete legacy JWT compatibility mode remains available");
 using (var provider = legacyServices.BuildServiceProvider())
 {
