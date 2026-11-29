@@ -43,5 +43,10 @@ public static class TenantDiscoveryEndpoints
             return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid request",
                 detail: "The tenant discovery request contains invalid values.");
         }
+        catch (Npgsql.NpgsqlException)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Tenant discovery unavailable",
+                detail: "Tenant discovery is temporarily unavailable. Retry later.");
+        }
     }
 }
