@@ -26,7 +26,9 @@ public static class IdentityEnrollmentEndpoints
             {
                 var invitation = await service.CreateInvitationAsync(
                     http.User, company, branch, request.TargetUserId, request.Reason, cancellationToken);
-                // The raw invitation secret and nonce are returned exactly once. Never log this response.
+                // The raw invitation secret and nonce are returned exactly once. Never log or cache this response.
+                http.Response.Headers["Cache-Control"] = "no-store";
+                http.Response.Headers["Pragma"] = "no-cache";
                 return Results.Ok(invitation);
             }
             catch (UnauthorizedAccessException) { return Results.Forbid(); }
