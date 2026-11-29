@@ -7,11 +7,11 @@
 - Separate Monarch.Desktop.Central WPF application targeting net8.0-windows.
 - MSAL public-client authentication using the existing Monarch.Desktop.Authentication component.
 - Authenticated tenant discovery for companies and branches.
-- Read-only General Ledger account listing through the existing HttpGeneralLedgerStore.
+- Read-only General Ledger account listing, journal list/detail, and trial-balance report through the existing HttpGeneralLedgerStore.
 - HTTPS-only API transport, bounded 30-second client timeout, and fail-closed error handling.
 - No SQLite store is constructed or used by this application. It has no automatic local-mode fallback.
 - The existing Monarch.Desktop net461 local application and its SQLite workflow are unchanged.
-- No journal creation, journal posting, offline financial posting, or module cutover is exposed by this first slice.
+- No account creation, journal creation, journal posting, offline financial posting, or module cutover is exposed by this first slice.
 
 ## Required machine environment
 
@@ -51,7 +51,7 @@ These checks do not simulate an actual interactive MSAL login or a real hosted A
 1. Register/configure the actual identity provider and desktop public client; validate redirect URI, issuer, audience, scopes, PKCE, token refresh, logout, and API authorization.
 2. Run an authorized end-to-end sign-in against the Preview API and verify company/branch discovery plus account reads from Neon.
 3. Add UI-level tests for expired tokens, revoked grants, 401/403, timeouts, cancellation, and rapid tenant switching.
-4. Implement journal read/detail, draft creation, posting confirmation, and trial balance only after the account-list slice passes the live hosted test.
+4. Keep the delivered account, journal list/detail, and trial-balance UI read-only until the live hosted test passes; any future draft creation or posting workflow requires a separate approval, audit, idempotency, and reconciliation design.
 5. Keep offline financial posting disabled until durable outbox synchronization, idempotency, revocation, conflict handling, and reconciliation are implemented and tested.
 6. Do not merge this slice into the existing production desktop or mark MONARCH customer-ready until installer, Windows 10/11 runtime, upgrade, backup/restore, and release gates pass.
 
@@ -81,3 +81,8 @@ The API identity-enrollment endpoints are a separate server-side identity-linkin
 - The one-time invitation response sets `Cache-Control: no-store` and `Pragma: no-cache`; the response must never be logged, cached, or copied into analytics.
 - Approval is a separate authorized action. A successful redemption only creates a pending claim; it does not immediately grant access.
 - The live identity provider, enrollment client registration, and end-to-end issuance/redemption/approval sequence still require environment-specific integration testing before production use.
+
+
+## API error disclosure hardening
+
+The General Ledger and tenant-discovery HTTP boundaries return fixed, generic client messages for validation failures and operation conflicts. They do not serialize raw exception messages into Problem Details responses. Regression contracts assert that neither endpoint reintroduces `exception.Message` disclosure. This source-level check complements, but does not replace, runtime API security testing.
