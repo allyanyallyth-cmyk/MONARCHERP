@@ -69,3 +69,15 @@ These checks do not simulate an actual interactive MSAL login or a real hosted A
 ## Journal detail view
 
 The central desktop now supports selecting a journal from the read-only journal list and explicitly requesting its detail from the authenticated General Ledger API. The detail panel displays journal metadata and line-level account IDs, descriptions, debit and credit minor units, plus created/posted/reversal audit identifiers. It does not expose draft creation, posting, reversal, or any other write action. The journal detail adapter contract is covered by the existing HTTP adapter tests; the UI path is additionally guarded by a Python source-contract regression. Live API/Neon execution remains a separate release gate.
+
+
+## Identity enrollment API security boundary
+
+The API identity-enrollment endpoints are a separate server-side identity-linking flow; they do not replace the desktop's MSAL sign-in or automatically provision users.
+
+- Invitation creation, pending-list access, and approval require an authenticated principal and server-side authorization; all enrollment routes are rate-limited.
+- Redemption is anonymous by design but rate-limited, HTTPS-only outside Development, and requires a separately validated OIDC ID-token proof before the one-time invitation secret is redeemed.
+- Invitation secrets and OIDC nonces are random, short-lived, and represented in PostgreSQL by hashes. The database redemption function enforces expiry, nonce matching, and one-time use.
+- The one-time invitation response sets `Cache-Control: no-store` and `Pragma: no-cache`; the response must never be logged, cached, or copied into analytics.
+- Approval is a separate authorized action. A successful redemption only creates a pending claim; it does not immediately grant access.
+- The live identity provider, enrollment client registration, and end-to-end issuance/redemption/approval sequence still require environment-specific integration testing before production use.
