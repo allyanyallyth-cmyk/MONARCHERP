@@ -89,3 +89,15 @@ def test_identity_enrollment_documentation_preserves_one_time_secret_boundaries(
     assert "represented in PostgreSQL by hashes" in guide
     assert "does not immediately grant access" in guide
     assert "still require environment-specific integration testing" in guide
+
+
+
+GENERAL_LEDGER_ENDPOINTS = (ROOT / "src/Monarch.Api/Endpoints/GeneralLedgerEndpoints.cs").read_text(encoding="utf-8")
+
+
+def test_general_ledger_api_never_returns_internal_exception_messages():
+    assert "catch (ArgumentException exception)" not in GENERAL_LEDGER_ENDPOINTS
+    assert "catch (InvalidOperationException exception)" not in GENERAL_LEDGER_ENDPOINTS
+    assert "exception.Message" not in GENERAL_LEDGER_ENDPOINTS
+    assert "The central API rejected the request. Review the submitted values." in GENERAL_LEDGER_ENDPOINTS
+    assert "The central API reported an operation conflict. Refresh the record and verify its current state." in GENERAL_LEDGER_ENDPOINTS
