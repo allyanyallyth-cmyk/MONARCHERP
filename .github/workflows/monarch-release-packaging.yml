@@ -1,0 +1,64 @@
+name: MONARCH Central Desktop Release Package
+on:
+  push:
+    branches:
+      - feature/monarch-release-packaging-net8-2026-11-30
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Extract cumulative source and apply overlay
+        shell: pwsh
+        run: |
+          python -c "import zipfile; zipfile.ZipFile('monarch-erp-net461-build-compatibility-repairs-2026-11-26.zip').extractall('work')"
+          python -c "import shutil; shutil.copytree('postgresql-overlay/monarch_erp_mvp', 'work/monarch_erp_mvp', dirs_exist_ok=True)"
+      - name: Apply source compatibility repairs
+        shell: pwsh
+        run: ./work/monarch_erp_mvp/scripts/patch-windows-source-strings.ps1 -Root ./work/monarch_erp_mvp
+      - name: Restore and publish .NET 8 Central Desktop
+        working-directory: work/monarch_erp_mvp
+        shell: pwsh
+        run: |
+          dotnet restore src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj
+          dotnet publish src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj --configuration Release --runtime win-x64 --self-contained false --output ../Release/Payload
+      - name: Verify payload
+        shell: pwsh
+        run: |
+          $p='work/Release/Payload'
+          $required=@('Monarch.Desktop.Central.exe','Monarch.Desktop.Central.dll','Monarch.Desktop.Central.deps.json','Monarch.Desktop.Central.runtimeconfig.json','Monarch.Core.dll','Monarch.Desktop.Authentication.dll','Microsoft.Identity.Client.dll')
+          foreach($n in $required){if(-not(Test-Path (Join-Path $p $n))){throw "Missing release file: $n"}}
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path work/Release/Installer | Out-Null
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' '/DSourceDir=work/Release/Payload' '/DOutputDir=work/Release/Installer' installer/MonarchCentral.iss
+          if($LASTEXITCODE -ne 0){throw 'Inno Setup compilation failed'}
+      - name: Package Release directory
+        shell: pwsh
+        run: |
+          @'
+          MONARCH ERP Central Desktop Preview (.NET 8)
+          ------------------------------------------
+          This is a controlled preview, not the complete commercial ERP.
+          Requires .NET 8 Desktop Runtime x64.
+          Central API and OIDC configuration are required before sign-in.
+          Keep all Payload files together. Install using the Setup executable.
+          '@ | Set-Content work/Release/README.txt
+          Compress-Archive -Path work/Release/* -DestinationPath MONARCH-Release-Win-x64.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MONARCH-Release-Win-x64
+          path: MONARCH-Release-Win-x64.zip
+          if-no-files-found: error
+          retention-days: 30
