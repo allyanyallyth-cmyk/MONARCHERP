@@ -1,0 +1,64 @@
+name: MONARCH NET8 Release and Installer
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/monarch-release-installer-net8-2026-11-30
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Prepare cumulative source
+        shell: pwsh
+        run: |
+          python -c "import zipfile; zipfile.ZipFile('monarch-erp-net461-build-compatibility-repairs-2026-11-26.zip').extractall('work')"
+          python -c "import shutil; shutil.copytree('postgresql-overlay/monarch_erp_mvp', 'work/monarch_erp_mvp', dirs_exist_ok=True)"
+          ./work/monarch_erp_mvp/scripts/patch-windows-source-strings.ps1 -Root ./work/monarch_erp_mvp
+      - name: Restore
+        working-directory: work/monarch_erp_mvp
+        run: dotnet restore src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj
+      - name: Build
+        working-directory: work/monarch_erp_mvp
+        run: dotnet build src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj --configuration Release --no-restore
+      - name: Run configuration tests
+        working-directory: work/monarch_erp_mvp
+        run: dotnet run --project tests/Monarch.Desktop.Central.Tests/Monarch.Desktop.Central.Tests.csproj --configuration Release
+      - name: Publish into Release folder
+        working-directory: work/monarch_erp_mvp
+        run: dotnet publish src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj --configuration Release --runtime win-x64 --self-contained false --output ../../Release
+      - name: Verify Release contents
+        shell: pwsh
+        run: |
+          $required = @('Monarch.Desktop.Central.exe','Monarch.Desktop.Central.dll','Monarch.Desktop.Central.deps.json','Monarch.Desktop.Central.runtimeconfig.json','Monarch.Core.dll','Monarch.Desktop.Authentication.dll','Microsoft.Identity.Client.dll')
+          foreach ($name in $required) {
+            if (-not (Test-Path (Join-Path 'Release' $name))) { throw "Missing Release file: $name" }
+          }
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $compiler = Get-ChildItem 'C:\Program Files (x86)\Inno Setup' -Filter 'ISCC.exe' -Recurse | Select-Object -First 1
+          if (-not $compiler) { throw 'ISCC.exe not found after installation' }
+          & $compiler.FullName 'installer\MONARCH-Central-Preview.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
+      - name: Package Release folder and installer
+        shell: pwsh
+        run: |
+          Compress-Archive -Path Release\* -DestinationPath MONARCH-Central-Preview-Release.zip -Force
+          if (-not (Test-Path 'InstallerOutput\MONARCH-ERP-Central-Preview-Setup.exe')) { throw 'Installer output missing' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MONARCH-CENTRAL-RELEASE-AND-INSTALLER
+          path: |
+            MONARCH-Central-Preview-Release.zip
+            InstallerOutput/MONARCH-ERP-Central-Preview-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
