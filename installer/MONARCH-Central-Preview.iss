@@ -4,7 +4,7 @@
 #define AppExe "Monarch.Desktop.Central.exe"
 
 [Setup]
-AppId={{A2B78104-7E92-4C5B-8B28-9C8F6C9A0F51}
+AppId={{A2B78104-7E92-4C5B-8B28-9C8F6C9A0F51}}
 AppName={#AppName}
 AppVersion={#AppVersion}
 DefaultDirName={autopf}\MONARCH ERP Central Preview
