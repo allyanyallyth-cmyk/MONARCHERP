@@ -41,9 +41,16 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path work/Release/Installer | Out-Null
-          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' '/DSourceDir=work/Release/Payload' '/DOutputDir=work/Release/Installer' installer/MonarchCentral.iss
+          $workspace = (Get-Location).Path
+          $sourceDir = (Resolve-Path 'work/Release/Payload').Path
+          $outputDir = Join-Path $workspace 'work/Release/Installer'
+          $scriptPath = (Resolve-Path 'installer/MonarchCentral.iss').Path
+          New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' "/DSourceDir=$sourceDir" "/DOutputDir=$outputDir" $scriptPath
           if($LASTEXITCODE -ne 0){throw 'Inno Setup compilation failed'}
+          $setup = Join-Path $outputDir 'MONARCH-Central-Desktop-Setup.exe'
+          if(-not(Test-Path $setup)){throw 'Installer EXE was not created'}
+          if((Get-Item $setup).Length -le 0){throw 'Installer EXE is empty'}
       - name: Package Release directory
         shell: pwsh
         run: |
@@ -56,6 +63,7 @@ jobs:
           Keep all Payload files together. Install using the Setup executable.
           '@ | Set-Content work/Release/README.txt
           Compress-Archive -Path work/Release/* -DestinationPath MONARCH-Release-Win-x64.zip -Force
+          if(-not(Test-Path 'MONARCH-Release-Win-x64.zip')){throw 'Release ZIP was not created'}
       - uses: actions/upload-artifact@v4
         with:
           name: MONARCH-Release-Win-x64
