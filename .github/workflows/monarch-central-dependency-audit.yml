@@ -1,0 +1,80 @@
+name: MONARCH Central Desktop Dependency Boundary Audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/monarch-release-packaging-net8-2026-11-30
+    paths:
+      - 'postgresql-overlay/monarch_erp_mvp/src/Monarch.Core/**'
+      - 'postgresql-overlay/monarch_erp_mvp/src/Monarch.Desktop.Central/**'
+      - 'postgresql-overlay/monarch_erp_mvp/src/Monarch.Desktop.Authentication/**'
+      - '.github/workflows/monarch-central-dependency-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore Central Desktop
+        working-directory: postgresql-overlay/monarch_erp_mvp
+        run: dotnet restore src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj
+
+      - name: Capture project and package dependency graph
+        shell: pwsh
+        working-directory: postgresql-overlay/monarch_erp_mvp
+        run: |
+          New-Item -ItemType Directory -Force -Path ../../../../dependency-audit | Out-Null
+          dotnet list src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj reference |
+            Out-File ../../../../dependency-audit/project-references.txt -Encoding utf8
+          dotnet list src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj package --include-transitive |
+            Out-File ../../../../dependency-audit/transitive-packages.txt -Encoding utf8
+          dotnet list src/Monarch.Desktop.Authentication/Monarch.Desktop.Authentication.csproj package --include-transitive |
+            Out-File ../../../../dependency-audit/authentication-packages.txt -Encoding utf8
+
+      - name: Inventory SQLite source references
+        shell: pwsh
+        working-directory: postgresql-overlay/monarch_erp_mvp
+        run: |
+          $root = 'src/Monarch.Core'
+          $matches = Get-ChildItem $root -Recurse -Filter '*.cs' |
+            Select-String -Pattern 'Microsoft\.Data\.Sqlite|Sqlite' |
+            ForEach-Object { '{0}:{1}: {2}' -f $_.Path, $_.LineNumber, $_.Line.Trim() }
+          $matches | Out-File ../../../../dependency-audit/sqlite-source-references.txt -Encoding utf8
+          if (-not $matches) { 'No SQLite references found.' | Out-File ../../../../dependency-audit/sqlite-source-references.txt -Encoding utf8 }
+
+      - name: Build and publish Central Desktop
+        working-directory: postgresql-overlay/monarch_erp_mvp
+        run: dotnet publish src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj --configuration Release --runtime win-x64 --self-contained false --no-restore --output ../../../../dependency-audit/publish
+
+      - name: Inspect published dependency manifest
+        shell: pwsh
+        run: |
+          $deps = Get-ChildItem dependency-audit/publish -Filter '*.deps.json' | Select-Object -First 1
+          if (-not $deps) { throw 'Published .deps.json manifest was not produced.' }
+          Select-String -Path $deps.FullName -Pattern 'Sqlite|sqlite' |
+            ForEach-Object { $_.Line } |
+            Out-File dependency-audit/published-sqlite-dependencies.txt -Encoding utf8
+          if (-not (Test-Path dependency-audit/published-sqlite-dependencies.txt)) {
+            'No SQLite package entries found in published dependency manifest.' |
+              Out-File dependency-audit/published-sqlite-dependencies.txt -Encoding utf8
+          }
+
+      - name: Upload dependency audit evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: MONARCH-Central-Dependency-Audit
+          path: dependency-audit
+          if-no-files-found: error
+          retention-days: 14
