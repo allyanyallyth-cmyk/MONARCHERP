@@ -35,13 +35,13 @@ jobs:
         shell: pwsh
         working-directory: postgresql-overlay/monarch_erp_mvp
         run: |
-          New-Item -ItemType Directory -Force -Path ../../../../dependency-audit | Out-Null
+          New-Item -ItemType Directory -Force -Path ../../dependency-audit | Out-Null
           dotnet list src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj reference |
-            Out-File ../../../../dependency-audit/project-references.txt -Encoding utf8
+            Out-File ../../dependency-audit/project-references.txt -Encoding utf8
           dotnet list src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj package --include-transitive |
-            Out-File ../../../../dependency-audit/transitive-packages.txt -Encoding utf8
+            Out-File ../../dependency-audit/transitive-packages.txt -Encoding utf8
           dotnet list src/Monarch.Desktop.Authentication/Monarch.Desktop.Authentication.csproj package --include-transitive |
-            Out-File ../../../../dependency-audit/authentication-packages.txt -Encoding utf8
+            Out-File ../../dependency-audit/authentication-packages.txt -Encoding utf8
 
       - name: Inventory SQLite source references
         shell: pwsh
@@ -51,12 +51,12 @@ jobs:
           $matches = Get-ChildItem $root -Recurse -Filter '*.cs' |
             Select-String -Pattern 'Microsoft\.Data\.Sqlite|Sqlite' |
             ForEach-Object { '{0}:{1}: {2}' -f $_.Path, $_.LineNumber, $_.Line.Trim() }
-          $matches | Out-File ../../../../dependency-audit/sqlite-source-references.txt -Encoding utf8
-          if (-not $matches) { 'No SQLite references found.' | Out-File ../../../../dependency-audit/sqlite-source-references.txt -Encoding utf8 }
+          $matches | Out-File ../../dependency-audit/sqlite-source-references.txt -Encoding utf8
+          if (-not $matches) { 'No SQLite references found.' | Out-File ../../dependency-audit/sqlite-source-references.txt -Encoding utf8 }
 
       - name: Build and publish Central Desktop
         working-directory: postgresql-overlay/monarch_erp_mvp
-        run: dotnet publish src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj --configuration Release --runtime win-x64 --self-contained false --no-restore --output ../../../../dependency-audit/publish
+        run: dotnet publish src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj --configuration Release --runtime win-x64 --self-contained false --no-restore --output ../../dependency-audit/publish
 
       - name: Inspect published dependency manifest
         shell: pwsh
