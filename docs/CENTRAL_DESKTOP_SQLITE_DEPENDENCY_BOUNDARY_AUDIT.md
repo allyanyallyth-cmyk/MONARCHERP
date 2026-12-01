@@ -35,6 +35,13 @@ This is a **dependency/package boundary issue**, not proof that the Central Desk
    - Its UI operations call the remote API for tenant discovery, accounts, journals, journal details, and trial balance.
    - The inspected path contains no construction of `SqliteLedgerStore` and reports that no local database fallback is available.
 
+5a. A recursive source-tree inventory of the current branch found these SQLite-specific Core implementations:
+   - `src/Monarch.Core/Accounting/SqliteLedgerStore.cs`
+   - `src/Monarch.Core/Autonomy/SqliteAuthorizedErpQueryExecutor.cs`
+   - `src/Monarch.Core/Autonomy/SqliteAutonomousProcurementDraftGateway.cs`
+   - `src/Monarch.Core/Autonomy/SqlitePredictiveProcurementAnalyzer.cs`
+   This inventory is limited to paths whose names identify SQLite; it is not a proof that no other source file has SQLite-related references.
+
 6. Previously inspected release publish output contained `Microsoft.Data.Sqlite.dll`, `e_sqlite3.dll`, and SQLitePCLRaw runtime assemblies. This is consistent with the unconditional transitive Core package reference.
 
 ## Risk classification
