@@ -29,7 +29,7 @@ jobs:
 
       - name: Restore Central Desktop
         working-directory: postgresql-overlay/monarch_erp_mvp
-        run: dotnet restore src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj
+        run: dotnet restore src/Monarch.Desktop.Central/Monarch.Desktop.Central.csproj --runtime win-x64
 
       - name: Capture project and package dependency graph
         shell: pwsh
