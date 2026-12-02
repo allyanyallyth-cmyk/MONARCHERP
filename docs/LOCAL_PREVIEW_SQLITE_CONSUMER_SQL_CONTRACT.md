@@ -86,7 +86,7 @@ The following are observed column names, not a complete DDL specification.
 - `monarch_items`: observed fields include `id`, `company_id`, `group_id`, `unit_id`, `sku`, `barcode`, `name`, `item_type`, `cost_minor`, `sale_price_minor`, `reorder_level_milli`, `allow_negative`, `is_active`, `created_utc`.
 - `monarch_warehouses`: `id`, `company_id`, `branch_id`, `code`, `name`, `is_active`, `created_utc`.
 - `monarch_stock_balances`: `company_id`, `warehouse_id`, `item_id`, `quantity_milli` are directly read by stock validation/report paths.
-- Stock movement sequencing uses `MAX(ledger_sequence)+1` per company/warehouse/item, with a unique index on that scope. The legacy upgrade helper inspects `PRAGMA table_info`, adds `ledger_sequence` if missing, backfills ordered values, and creates `ux_stock_movement_ledger_sequence`. This helper drops `trg_stock_movement_no_update` before backfill; trigger recreation/immutability behavior must be verified against the authoritative schema before using this migration path on any pre-existing data.
+- Stock movement sequencing uses `MAX(ledger_sequence)+1` per company/warehouse/item, with a unique index on that scope. The legacy upgrade helper inspects `PRAGMA table_info`, adds `ledger_sequence` if missing, backfills ordered values, creates the partial unique index `ux_stock_movement_ledger_sequence` for positive sequence values, and recreates `trg_stock_movement_no_update` in the same transaction. The source therefore explicitly restores the append-only guard after backfill; integration tests must still prove that the multi-statement command executes atomically on the supported Microsoft.Data.Sqlite version and that failed migration rolls back cleanly.
 
 ### Inventory valuation and lineage
 - `monarch_inventory_valuation_runs`: `id`, `company_id`, `branch_id`, `warehouse_id`, `item_id`, `cost_method`, `closing_quantity_milli`, `closing_value_minor`, `average_unit_cost_minor`, `movement_count`, `calculated_utc`, `calculated_by`.
@@ -111,10 +111,35 @@ The following are observed column names, not a complete DDL specification.
 - Whether the Local Preview will intentionally exclude legacy single-company ledger, returns, and inventory valuation, or implement and test them fully. Do not combine legacy and tenant ledger models accidentally.
 - Exact outbox claim/concurrency semantics and all retry/idempotency race conditions.
 - Whether `stock_balances` is maintained by triggers or explicit statements in all write paths.
-- Whether the movement immutability trigger is restored after sequence backfill.
+- Whether the movement-sequence migration and trigger recreation execute atomically and roll back cleanly under injected failures.
 - Complete rollback and recovery behavior under injected failures.
 - Full SQL contract for additional commercial consumers (payments, supplier payables, purchase orders, returns, reconciliation) must be scoped explicitly before enabling those modules.
 
 ## Next implementation gate
 
 Do not generate a production schema from this inventory alone. First extract and review every statement and helper in the source files, resolve the remaining column/constraint details, then create a separately named, versioned Local Preview schema reconstructed from consumer contracts (clearly labeled as reconstructed, not recovered). Build a temporary-file SQLite integration suite and prove initialization, seed-once, company/branch isolation, invoice posting, outbox retry/restart/idempotency, balanced journal, stock/COGS reconciliation, rollback, reopen persistence, authorization denial, negative-stock policy, and sequence uniqueness before adding WPF startup wiring or an installer.
+
+## Supplemental source verification (2026-12-02)
+
+The following details were checked directly against the current branch source after the initial contract was written.
+
+### Stock sequence migration clarification
+- CommercialStore.EnsureMovementSequence drops trg_stock_movement_no_update only within its schema-upgrade transaction, backfills zero sequence values, then executes both the partial unique index creation and CREATE TRIGGER IF NOT EXISTS trg_stock_movement_no_update BEFORE UPDATE ... RAISE(ABORT,'Stock movements are immutable') before committing.
+- This resolves the earlier source-inspection uncertainty: trigger recreation is present in the code. Remaining risk is runtime verification of SQLite multi-statement execution, transaction rollback, pre-existing positive sequence collisions, and immutability after migration.
+- Sequence allocation in multiple write paths still uses MAX(ledger_sequence)+1; the unique index protects integrity but concurrent writers may surface a uniqueness conflict. Retry/serialization behavior must be tested, not assumed.
+
+### Commercial posting and outbox retry semantics
+- CommercialDocumentStore.Post performs stock movement creation, cost allocation, document state transition to Posted, outbox insertion, and audit insertion inside one SQLite transaction. A failed step before commit should leave none of these effects persisted; this needs fault-injection tests.
+- Purchase receipts use the posted document line's unit price as receipt cost. Sales issues call the moving-average cost calculation inside the same transaction and persist the resulting allocation. The worker later derives COGS and inventory credit from persisted SalesIssue allocations, not from current item master cost.
+- The worker uses deterministic journal number AUTO-COM- plus document GUID in uppercase N format. It checks for an existing posted journal before creating one, which is the intended retry/restart recovery path if the journal commits but outbox acknowledgement does not.
+- Ledger journal persistence and outbox acknowledgement are separate transactions by design. LoadPending reads Pending/Failed rows without an explicit claim/lease transition. Thus simultaneous workers may select the same event; deterministic journal lookup is a useful idempotency guard, but concurrent duplicate processing and unique journal-number enforcement remain unproven until a two-worker race test is run.
+- Acknowledge and RecordFailure use an IMMEDIATE transaction and re-check active company/branch authorization before changing outbox state. Access revocation is deliberately propagated rather than mutating the queue after revocation.
+- A sales posting with stock subtotal but zero persisted SalesIssue allocations is rejected before journal posting. Purchase posting debits inventory for stock subtotal, purchases expense for non-stock subtotal, input tax, and credits goods-received-not-invoiced for the document total.
+
+### Required executable checks added to the gate
+1. Inject failures after each document-posting write and prove full rollback.
+2. Stop the worker after ledger commit but before outbox acknowledgement; restart and prove exactly one posted journal and eventual Processed state.
+3. Run two workers against the same pending event; prove no duplicate journal, no duplicate lines, and deterministic final outbox state.
+4. Race branch-access revocation against acknowledgement/failure bookkeeping and prove the revoked worker cannot mutate the outbox.
+5. Run concurrent stock movement writers for the same company/warehouse/item and prove sequence uniqueness with a defined retry or serialization result.
+6. Force the sequence migration to fail after trigger drop and prove rollback restores the original trigger and data.
