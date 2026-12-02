@@ -143,3 +143,39 @@ The following details were checked directly against the current branch source af
 4. Race branch-access revocation against acknowledgement/failure bookkeeping and prove the revoked worker cannot mutate the outbox.
 5. Run concurrent stock movement writers for the same company/warehouse/item and prove sequence uniqueness with a defined retry or serialization result.
 6. Force the sequence migration to fail after trigger drop and prove rollback restores the original trigger and data.
+
+## Cross-service persistence and isolation contract (2026-12-02)
+
+This section records additional consumer-side requirements verified in TenantLedgerStore, SqliteLedgerStore, InventoryMovementLineageStore, and CommercialDocumentStore. It is a consumer contract, not recovered DDL.
+
+### Tenant ledger persistence
+- TenantLedgerStore initializes its schema from an external SQL file, then performs reads and writes through transaction-scoped operations. Its SQLite connection enables foreign keys and a 5000 ms busy timeout.
+- Tenant account reads are company-scoped (`monarch_tenant_accounts.company_id`). Journal headers and journal lines are loaded by company and selected branch; line reads additionally scope by company and journal ID.
+- Journal mutation authorizes the selected company/branch before resolving the journal ID, verifies the journal's actual branch equals the selected branch, then loads, persists, and audits within the same transaction. Cross-branch journal mutation must be denied.
+- Tenant ledger writes insert new journal headers initially as Draft, insert all journal lines, then persist non-Draft state and posted timestamp in the same transaction. The schema must support this transition and atomic audit insertion.
+- Tenant account upsert is keyed by ID and updates only name/active state when the existing row belongs to the same company. Tests must reject cross-company ID collision and verify account-code uniqueness per company if required by LedgerBook semantics.
+- The legacy single-company ledger is a separate persistence model (`monarch_company_settings`, `monarch_currencies`, `monarch_accounts`, `monarch_journals`, `monarch_journal_lines`). Do not merge its tables into the tenant ledger schema or seed path.
+
+### Commercial document and stock requirements
+- Commercial document creation inserts one header and ordered lines, then updates subtotal/tax/total while the document remains Draft. Item snapshots (SKU/name), quantity in milli-units, unit price/tax in basis points, and net/tax/total minor-unit amounts are persisted per line.
+- Party validation is company-scoped and requires an active Customer for Sale, Supplier for Purchase, or Both. Warehouse validation requires an active warehouse in the selected company and branch.
+- Posting reads the document using company + branch + ID and only accepts Draft. It validates the matching commercial permission in the same transaction, creates stock movements and cost allocations, changes the document to Posted, inserts accounting outbox and audit rows, then commits.
+- Sales issue cost is recalculated from the warehouse/item movement history using MovingWeightedAverage; purchase receipt cost uses the purchase document line unit price. The resulting movement and cost allocation are persisted together.
+- `monarch_stock_movements` is append-only after migration, and the sequence index is scoped by company/warehouse/item for positive ledger_sequence values. Verify branch semantics explicitly: the current sequence allocator groups by company/warehouse/item, while valuation reads include company + branch + warehouse + item.
+
+### Inventory movement lineage requirements
+- InventoryMovementLineageStore joins movement rows to warehouse/item masters, commercial cost allocations, commercial documents, sales/purchase outbox, returns and return allocations/outbox, and tenant journals.
+- The lineage report recognizes paired WarehouseTransfer movements only when exactly two peer movements exist with two distinct movement types and warehouses and matching quantity and unit cost.
+- CommercialDocument and CommercialReturn lineage states distinguish missing cost allocation, missing source document, missing outbox, failed/pending outbox, missing journal, and journal-not-posted. Tests must verify each state and the successful Linked state.
+- The report scopes movements by company + branch and cutoff timestamp, ordered by occurred_utc, ledger_sequence, and ID. It requires active user/company/branch membership and the reports.read permission; this permission differs from the write permissions used by commercial posting.
+- Return lineage additionally depends on return source document, return cost allocations, return accounting outbox, and deterministic return journal number `AUTO-RET-` plus the return GUID without hyphens, uppercased.
+
+### Schema reconstruction acceptance gates
+1. Preserve the separate legacy single-company ledger and tenant ledger models, even though they use similar journal concepts.
+2. Define and test compound tenant keys/FKs so company and branch ownership cannot be crossed by child rows; derive exact FK actions and nullability from all consumers before writing DDL.
+3. Test account, journal, and journal-line persistence across Draft -> Posted -> Reversed transitions, including audit atomicity and branch mismatch rejection.
+4. Test report permission independently from accounting write permission; do not grant reports.read merely because a user can post journals, or vice versa.
+5. Test the complete lineage state matrix for sale, purchase, return, transfer, opening, and unknown source types.
+6. Test branch-specific valuation versus the current company/warehouse/item sequence allocation scope; decide and document whether warehouse IDs are globally branch-bound before choosing the sequence key.
+7. Test all GUID string representations used in source joins and deterministic journal numbers, including hyphenated and compact uppercase forms.
+8. Do not convert these consumer observations into guessed CHECK/FK/index definitions without confirming all writers, readers, migration paths, and seed code.
